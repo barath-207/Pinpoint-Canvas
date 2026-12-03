@@ -523,8 +523,11 @@ private:
         canvasHeader->layout()->setContentsMargins(0, 0, 8, 0);
         canvasHeader->layout()->addWidget(tools);
         rightLayout->addWidget(canvasHeader);
-        canvas = new InfiniteCanvas;
-        rightLayout->addWidget(canvas, 1);
+        auto *canvasWorkspace = new QWidget;
+        auto *workspaceStack = new QGridLayout(canvasWorkspace);
+        workspaceStack->setContentsMargins(0, 0, 0, 0);
+        canvas = new InfiniteCanvas(canvasWorkspace);
+        workspaceStack->addWidget(canvas, 0, 0);
 
         auto *paletteRow = new QWidget;
         auto *paletteOuter = new QHBoxLayout(paletteRow);
@@ -578,7 +581,8 @@ private:
         }
         paletteOuter->addWidget(palette);
         paletteOuter->addStretch();
-        rightLayout->addWidget(paletteRow);
+        workspaceStack->addWidget(paletteRow, 0, 0, Qt::AlignHCenter | Qt::AlignBottom);
+        rightLayout->addWidget(canvasWorkspace, 1);
 
         connect(canvas, &InfiniteCanvas::toolChanged, this, [pen, eraser](bool isEraser) {
             pen->setChecked(!isEraser);
