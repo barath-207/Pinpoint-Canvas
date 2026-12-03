@@ -22,6 +22,7 @@
 #include <QStatusBar>
 #include <QLabel>
 #include <QVBoxLayout>
+#include <QHBoxLayout>
 #include <QMouseEvent>
 #include <QWheelEvent>
 #include <QScrollBar>
@@ -34,55 +35,624 @@
 #include <QLocalSocket>
 #include <QCommandLineParser>
 #include <QDesktopServices>
+#include <QPainter>
+#include <QPainterPathStroker>
+#include <QButtonGroup>
+#include <QFrame>
+#include <QStyle>
+#include <QFont>
+#include <functional>
 #include <cmath>
 
-struct Destination { int page=0; qreal zoom=0; QPointF point; bool hasPage=false,hasZoom=false,hasPoint=false; };
-static Destination parseDestination(const QUrl &u) {
-    Destination d; const auto parts=u.fragment(QUrl::FullyDecoded).split('&',Qt::SkipEmptyParts);
-    for(const auto &part:parts){int eq=part.indexOf('=');if(eq<0)continue;auto k=part.left(eq).toLower(),v=part.mid(eq+1);
-        if(k=="page"){bool ok=false;int p=v.toInt(&ok);if(ok&&p>0){d.page=p-1;d.hasPage=true;}}
-        if(k=="zoom"){auto a=v.split(',');bool ok=false;double z=a.value(0).toDouble(&ok);if(ok&&z>0){d.zoom=z/100.0;d.hasZoom=true;}
-            if(a.size()>=3){bool xok=false,yok=false;double x=a[1].toDouble(&xok),y=a[2].toDouble(&yok);if(xok&&yok){d.point=QPointF(x*.75,y*.75);d.hasPoint=true;}}}
-    } return d;
+struct Destination {
+    int page = 0;
+    qreal zoom = 0;
+    QPointF point;
+    bool hasPage = false, hasZoom = false, hasPoint = false;
+};
+
+static Destination parseDestination(const QUrl &url) {
+    Destination d;
+    const auto parts = url.fragment(QUrl::FullyDecoded).split('&', Qt::SkipEmptyParts);
+    for (const auto &part : parts) {
+        const int eq = part.indexOf('=');
+        if (eq < 0) continue;
+        const auto key = part.left(eq).toLower();
+        const auto value = part.mid(eq + 1);
+        if (key == "page") {
+            bool ok = false;
+            const int p = value.toInt(&ok);
+            if (ok && p > 0) { d.page = p - 1; d.hasPage = true; }
+        } else if (key == "zoom") {
+            const auto values = value.split(',');
+            bool ok = false;
+            const double z = values.value(0).toDouble(&ok);
+            if (ok && z > 0) { d.zoom = z / 100.0; d.hasZoom = true; }
+            if (values.size() >= 3) {
+                bool xok = false, yok = false;
+                const double x = values[1].toDouble(&xok);
+                const double y = values[2].toDouble(&yok);
+                if (xok && yok) { d.point = QPointF(x * .75, y * .75); d.hasPoint = true; }
+            }
+        }
+    }
+    return d;
 }
-static bool isPdfUrl(const QUrl &u){return u.path().endsWith(".pdf",Qt::CaseInsensitive);}
-class InfiniteCanvas final:public QGraphicsView{
+
+static bool isPdfUrl(const QUrl &url) {
+    return url.path().endsWith(".pdf", Qt::CaseInsensitive);
+}
+
+static QIcon glyphIcon(int kind, QColor color = QColor("#dce5f2")) {
+    QPixmap pix(64, 64);
+    pix.fill(Qt::transparent);
+    QPainter p(&pix);
+    p.setRenderHint(QPainter::Antialiasing);
+    QPen pen(color, 4.5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
+    p.setPen(pen);
+    p.setBrush(Qt::NoBrush);
+    if (kind == 0) { // open
+        QPainterPath a; a.moveTo(8, 20); a.lineTo(27, 20); a.lineTo(33, 27); a.lineTo(56, 27); a.lineTo(51, 49); a.lineTo(10, 49); a.closeSubpath(); p.drawPath(a);
+        p.drawLine(8, 20, 8, 43);
+    } else if (kind == 1) { // undo
+        QPainterPath a; a.moveTo(23, 17); a.lineTo(9, 29); a.lineTo(23, 41); p.drawPath(a);
+        p.drawArc(17, 18, 39, 31, 25 * 16, 235 * 16);
+    } else if (kind == 2) { // save
+        p.drawRoundedRect(11, 9, 42, 46, 5, 5);
+        p.drawRect(20, 10, 24, 16);
+        p.drawRoundedRect(20, 34, 24, 16, 2, 2);
+    } else if (kind == 3) { // pen
+        QPainterPath a; a.moveTo(17, 47); a.lineTo(22, 33); a.lineTo(43, 12); a.lineTo(53, 22); a.lineTo(32, 43); a.closeSubpath(); p.drawPath(a); p.drawLine(22, 33, 32, 43);
+    } else if (kind == 4) { // eraser
+        QPainterPath a; a.moveTo(11, 38); a.lineTo(35, 13); a.lineTo(54, 32); a.lineTo(34, 52); a.lineTo(22, 52); a.closeSubpath(); p.drawPath(a); p.drawLine(25, 24, 44, 43);
+    } else if (kind == 5) { // palette
+        p.drawEllipse(QPointF(31, 32), 22, 22);
+        p.setBrush(color); p.drawEllipse(QPointF(23, 23), 4, 4); p.drawEllipse(QPointF(38, 19), 4, 4); p.drawEllipse(QPointF(45, 34), 4, 4);
+    } else if (kind == 6) {
+        p.drawLine(11, 32, 53, 32);
+    } else if (kind == 7) {
+        p.setPen(QPen(color, 9, Qt::SolidLine, Qt::RoundCap)); p.drawLine(11, 32, 53, 32);
+    } else if (kind == 8) { // fit
+        p.drawLine(12, 24, 12, 12); p.drawLine(12, 12, 24, 12);
+        p.drawLine(40, 12, 52, 12); p.drawLine(52, 12, 52, 24);
+        p.drawLine(12, 40, 12, 52); p.drawLine(12, 52, 24, 52);
+        p.drawLine(40, 52, 52, 52); p.drawLine(52, 52, 52, 40);
+    }
+    return QIcon(pix);
+}
+
+class InfiniteCanvas final : public QGraphicsView {
     Q_OBJECT
 public:
-    explicit InfiniteCanvas(QWidget*p=nullptr):QGraphicsView(p){auto*s=new QGraphicsScene(this);s->setSceneRect(-100000,-100000,200000,200000);setScene(s);setRenderHint(QPainter::Antialiasing);setTransformationAnchor(AnchorUnderMouse);setFrameShape(QFrame::NoFrame);setBackgroundBrush(QColor("#f5f0e5"));}
-    void setColour(QColor c){colour=c;eraser=false;} void setWidth(qreal w){width=w;} void setEraser(bool e){eraser=e;}
-    QJsonArray data()const{QJsonArray a;for(auto*i:strokes){QJsonObject o;QJsonArray pts;auto p=i->path();for(int n=0;n<p.elementCount();++n){auto e=p.elementAt(n);pts.append(QJsonArray{e.x,e.y});}o["points"]=pts;o["colour"]=i->pen().color().name(QColor::HexArgb);o["width"]=i->pen().widthF();a.append(o);}return a;}
-    void restore(QJsonArray a){clear();for(auto v:a){auto o=v.toObject();QPainterPath p;auto pts=o["points"].toArray();for(int n=0;n<pts.size();++n){auto q=pts[n].toArray();if(q.size()!=2)continue;QPointF pt(q[0].toDouble(),q[1].toDouble());if(n==0)p.moveTo(pt);else p.lineTo(pt);}auto*i=scene()->addPath(p,QPen(QColor(o["colour"].toString()),o["width"].toDouble(3),Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));strokes<<i;}}
-    void clear(){for(auto*i:strokes){scene()->removeItem(i);delete i;}strokes.clear();}
-    void undo(){if(!strokes.isEmpty()){auto*i=strokes.takeLast();scene()->removeItem(i);delete i;emit changed();}}
-signals:void changed();
+    explicit InfiniteCanvas(QWidget *parent = nullptr) : QGraphicsView(parent) {
+        auto *s = new QGraphicsScene(this);
+        s->setSceneRect(-100000, -100000, 200000, 200000);
+        setScene(s);
+        setRenderHints(QPainter::Antialiasing | QPainter::SmoothPixmapTransform);
+        setTransformationAnchor(AnchorUnderMouse);
+        setResizeAnchor(AnchorViewCenter);
+        setViewportUpdateMode(QGraphicsView::FullViewportUpdate);
+        setCacheMode(QGraphicsView::CacheNone);
+        setFrameShape(QFrame::NoFrame);
+        setBackgroundBrush(QColor("#f5efe4"));
+        setDragMode(QGraphicsView::NoDrag);
+        setMouseTracking(true);
+        setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+        setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+        setStyleSheet("QScrollBar:vertical{background:#eee5d8;width:9px;margin:0;border:0}QScrollBar::handle:vertical{background:#c9bdab;border-radius:4px;min-height:28px}QScrollBar:horizontal{background:#eee5d8;height:9px;margin:0;border:0}QScrollBar::handle:horizontal{background:#c9bdab;border-radius:4px;min-width:28px}");
+    }
+
+    void setColour(const QColor &c) { colour = c; eraser = false; emit toolChanged(false); }
+    void setWidth(qreal w) { strokeWidth = w; }
+    void setEraser(bool enabled) { eraser = enabled; emit toolChanged(enabled); }
+    QColor currentColour() const { return colour; }
+    bool isEraser() const { return eraser; }
+
+    QJsonArray data() const {
+        QJsonArray result;
+        for (auto *item : strokes) {
+            QJsonObject obj;
+            QJsonArray points;
+            const auto path = item->path();
+            for (int i = 0; i < path.elementCount(); ++i) {
+                const auto e = path.elementAt(i);
+                points.append(QJsonArray{e.x, e.y});
+            }
+            obj["points"] = points;
+            obj["colour"] = item->pen().color().name(QColor::HexArgb);
+            obj["width"] = item->pen().widthF();
+            result.append(obj);
+        }
+        return result;
+    }
+
+    void restore(const QJsonArray &array) {
+        clear();
+        for (const auto &value : array) {
+            const auto obj = value.toObject();
+            const auto points = obj["points"].toArray();
+            if (points.isEmpty()) continue;
+            QPainterPath path;
+            for (int i = 0; i < points.size(); ++i) {
+                const auto pair = points[i].toArray();
+                if (pair.size() != 2) continue;
+                const QPointF point(pair[0].toDouble(), pair[1].toDouble());
+                if (i == 0) path.moveTo(point); else path.lineTo(point);
+            }
+            auto *item = scene()->addPath(path, QPen(QColor(obj["colour"].toString()),
+                obj["width"].toDouble(3), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+            strokes.append(item);
+        }
+        viewport()->update();
+    }
+
+    void clear() {
+        for (auto *item : strokes) { scene()->removeItem(item); delete item; }
+        strokes.clear();
+        viewport()->update();
+    }
+
+    void undo() {
+        if (strokes.isEmpty()) return;
+        auto *item = strokes.takeLast();
+        scene()->removeItem(item);
+        delete item;
+        emit changed();
+        viewport()->update();
+    }
+
+signals:
+    void changed();
+    void toolChanged(bool eraser);
+
 protected:
-    void drawBackground(QPainter*p,const QRectF&r)override{p->fillRect(r,QColor("#f5f0e5"));p->setPen(QPen(QColor(190,181,162,75),.8));for(qreal x=std::floor(r.left()/24)*24;x<r.right();x+=24)for(qreal y=std::floor(r.top()/24)*24;y<r.bottom();y+=24)p->drawPoint(QPointF(x,y));}
-    void mousePressEvent(QMouseEvent*e)override{if(e->button()==Qt::MiddleButton||(e->button()==Qt::LeftButton&&(e->modifiers()&Qt::AltModifier))){pan=true;last=e->pos();setCursor(Qt::ClosedHandCursor);return;}if(e->button()==Qt::LeftButton){if(eraser){for(auto*it:items(e->pos()))if(auto*pi=qgraphicsitem_cast<QGraphicsPathItem*>(it)){scene()->removeItem(pi);strokes.removeAll(pi);delete pi;}emit changed();return;}path=QPainterPath(mapToScene(e->pos()));active=scene()->addPath(path,QPen(colour,width,Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));strokes<<active;return;}QGraphicsView::mousePressEvent(e);}
-    void mouseMoveEvent(QMouseEvent*e)override{if(pan){auto d=e->pos()-last;last=e->pos();horizontalScrollBar()->setValue(horizontalScrollBar()->value()-d.x());verticalScrollBar()->setValue(verticalScrollBar()->value()-d.y());return;}if(active&&(e->buttons()&Qt::LeftButton)){path.lineTo(mapToScene(e->pos()));active->setPath(path);return;}QGraphicsView::mouseMoveEvent(e);}
-    void mouseReleaseEvent(QMouseEvent*e)override{if(pan){pan=false;unsetCursor();return;}if(e->button()==Qt::LeftButton){active=nullptr;emit changed();return;}QGraphicsView::mouseReleaseEvent(e);}
-    void wheelEvent(QWheelEvent*e)override{if(e->modifiers()&Qt::ControlModifier){qreal f=e->angleDelta().y()>0?1.12:1/1.12;scale(f,f);return;}QGraphicsView::wheelEvent(e);}
-private:QColor colour=QColor("#b58a13");qreal width=3;bool eraser=false,pan=false;QPoint last;QPainterPath path;QGraphicsPathItem*active=nullptr;QList<QGraphicsPathItem*>strokes;
-};
-class Window final:public QMainWindow{
-public:
-    Window(){setWindowTitle("Pinpoint Canvas");resize(1500,920);setStyleSheet("QMainWindow{background:#111827;color:#eee}QToolBar{background:#111827;border:0;border-bottom:1px solid #293548;spacing:8px;padding:7px}QToolButton{color:#e8edf5;background:transparent;border:1px solid transparent;border-radius:7px;padding:7px 10px}QToolButton:hover{background:#243248}QSplitter::handle{background:#263448;width:5px}QStatusBar{background:#111827;color:#aab6c8}");
-        doc=new QPdfDocument(this);build();timer.setSingleShot(true);timer.setInterval(1000);connect(&timer,&QTimer::timeout,this,[this]{save();});connect(canvas,&InfiniteCanvas::changed,this,[this]{if(!pdfPath.isEmpty())timer.start();});}
-    void openArg(QString arg){QUrl u(arg);if((u.scheme()=="http"||u.scheme()=="https")&&u.isValid()){if(isPdfUrl(u)){pending=parseDestination(u);hasPending=true;download(u);}else QDesktopServices::openUrl(u);return;}if(QFileInfo::exists(arg))openPdf(arg);}
+    void drawBackground(QPainter *painter, const QRectF &rect) override {
+        painter->fillRect(rect, QColor("#f5efe4"));
+        const qreal spacing = 28.0;
+        painter->setPen(QPen(QColor(167, 151, 127, 65), 1.0));
+        const qreal left = std::floor(rect.left() / spacing) * spacing;
+        const qreal top = std::floor(rect.top() / spacing) * spacing;
+        int count = 0;
+        for (qreal x = left; x < rect.right() && count < 5000; x += spacing) {
+            for (qreal y = top; y < rect.bottom() && count < 5000; y += spacing, ++count)
+                painter->drawPoint(QPointF(x, y));
+        }
+    }
+
+    void mousePressEvent(QMouseEvent *event) override {
+        if (event->button() == Qt::MiddleButton ||
+            (event->button() == Qt::LeftButton && (event->modifiers() & Qt::SpaceModifier))) {
+            panning = true;
+            lastPan = event->pos();
+            viewport()->setCursor(Qt::ClosedHandCursor);
+            event->accept();
+            return;
+        }
+        if (event->button() == Qt::LeftButton) {
+            const QPointF point = mapToScene(event->pos());
+            if (eraser) { eraseAt(point); event->accept(); return; }
+            points.clear();
+            points.append(point);
+            active = scene()->addPath(QPainterPath(point),
+                QPen(colour, strokeWidth, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+            strokes.append(active);
+            event->accept();
+            return;
+        }
+        QGraphicsView::mousePressEvent(event);
+    }
+
+    void mouseMoveEvent(QMouseEvent *event) override {
+        if (panning) {
+            const QPoint delta = event->pos() - lastPan;
+            lastPan = event->pos();
+            horizontalScrollBar()->setValue(horizontalScrollBar()->value() - delta.x());
+            verticalScrollBar()->setValue(verticalScrollBar()->value() - delta.y());
+            event->accept();
+            return;
+        }
+        if (active && (event->buttons() & Qt::LeftButton)) {
+            const QPointF point = mapToScene(event->pos());
+            if (points.isEmpty() || QLineF(points.last(), point).length() >= 0.65) {
+                points.append(point);
+                active->setPath(smoothPath(points));
+            }
+            event->accept();
+            return;
+        }
+        if (eraser && (event->buttons() & Qt::LeftButton)) {
+            eraseAt(mapToScene(event->pos()));
+            event->accept();
+            return;
+        }
+        QGraphicsView::mouseMoveEvent(event);
+    }
+
+    void mouseReleaseEvent(QMouseEvent *event) override {
+        if (panning) {
+            panning = false;
+            viewport()->unsetCursor();
+            event->accept();
+            return;
+        }
+        if (event->button() == Qt::LeftButton && active) {
+            active->setPath(smoothPath(points));
+            active = nullptr;
+            points.clear();
+            emit changed();
+            event->accept();
+            return;
+        }
+        QGraphicsView::mouseReleaseEvent(event);
+    }
+
+    void wheelEvent(QWheelEvent *event) override {
+        if (event->modifiers() & Qt::ControlModifier) {
+            const qreal factor = event->angleDelta().y() > 0 ? 1.12 : 1.0 / 1.12;
+            scale(factor, factor);
+            event->accept();
+            return;
+        }
+        QGraphicsView::wheelEvent(event);
+    }
+
 private:
-    void build(){auto*bar=addToolBar("Main");bar->setMovable(false);auto*brand=new QLabel("  ✦  Pinpoint Canvas  ");brand->setStyleSheet("color:#e3b95c;font-size:17px;font-weight:700");bar->addWidget(brand);
-        auto add=[&](QString t,auto fn){auto*b=new QToolButton;b->setText(t);bar->addWidget(b);connect(b,&QToolButton::clicked,this,fn);};
-        add("Open PDF",[this]{auto f=QFileDialog::getOpenFileName(this,"Open PDF",{},"PDF (*.pdf)");if(!f.isEmpty())openPdf(f);});add("Undo",[this]{canvas->undo();});add("Save",[this]{save();});
-        auto*split=new QSplitter(Qt::Horizontal);auto*left=new QWidget;auto*lv=new QVBoxLayout(left);lv->setContentsMargins(0,0,0,0);auto*pb=new QToolBar;pb->setMovable(false);pb->addWidget(new QLabel("  PDF DOCUMENT  "));page=new QSpinBox;page->setPrefix("Page ");page->setMinimum(1);pb->addWidget(page);lv->addWidget(pb);view=new QPdfView;view->setDocument(doc);view->setPageMode(QPdfView::PageMode::MultiPage);view->setZoomMode(QPdfView::ZoomMode::FitToWidth);lv->addWidget(view);connect(page,qOverload<int>(&QSpinBox::valueChanged),this,[this](int p){view->pageNavigator()->jump(p-1,QPointF(),0);});connect(doc,&QPdfDocument::pageCountChanged,this,[this](int n){page->setMaximum(qMax(1,n));});connect(view->pageNavigator(),&QPdfPageNavigator::currentPageChanged,this,[this](int p){page->blockSignals(true);page->setValue(p+1);page->blockSignals(false);});
-        auto*right=new QWidget;auto*rv=new QVBoxLayout(right);rv->setContentsMargins(0,0,0,0);auto*cb=new QToolBar;cb->setMovable(false);cb->addWidget(new QLabel("  INFINITE CANVAS  "));
-        auto tool=[&](QString t,auto fn){auto*b=new QToolButton;b->setText(t);cb->addWidget(b);connect(b,&QToolButton::clicked,this,fn);};tool("Pen",[this]{canvas->setEraser(false);});tool("Eraser",[this]{canvas->setEraser(true);});tool("Colour",[this]{auto c=QColorDialog::getColor(QColor("#b58a13"),this);if(c.isValid())canvas->setColour(c);});tool("Thin",[this]{canvas->setWidth(2);});tool("Thick",[this]{canvas->setWidth(5);});rv->addWidget(cb);canvas=new InfiniteCanvas;rv->addWidget(canvas);split->addWidget(left);split->addWidget(right);split->setSizes({650,850});setCentralWidget(split);statusBar()->showMessage("Ready · Open a PDF or launch from an external PDF link");}
-    QString workspace(){auto d=QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)+"/workspaces";QDir().mkpath(d);auto h=QCryptographicHash::hash(pdfPath.toUtf8(),QCryptographicHash::Sha256).toHex();return d+"/"+h+".json";}
-    void save(){if(pdfPath.isEmpty())return;QJsonObject o;o["pdf"]=pdfPath;o["strokes"]=canvas->data();o["page"]=view->pageNavigator()->currentPage();o["zoom"]=view->zoomFactor();QFile f(workspace());if(f.open(QIODevice::WriteOnly)){f.write(QJsonDocument(o).toJson(QJsonDocument::Compact));statusBar()->showMessage("Workspace saved",2000);}}
-    void restore(){QFile f(workspace());if(!f.open(QIODevice::ReadOnly)){canvas->clear();return;}auto o=QJsonDocument::fromJson(f.readAll()).object();canvas->restore(o["strokes"].toArray());int p=o["page"].toInt();if(p>=0&&p<doc->pageCount())view->pageNavigator()->jump(p,QPointF(),o["zoom"].toDouble());}
-    void openPdf(QString f){doc->close();auto e=doc->load(f);if(e!=QPdfDocument::Error::None){statusBar()->showMessage("Could not load PDF");return;}pdfPath=f;setWindowTitle("Pinpoint Canvas · "+QFileInfo(f).fileName());restore();if(hasPending){int p=qBound(0,pending.page,qMax(0,doc->pageCount()-1));qreal z=pending.hasZoom?pending.zoom*1.333333:0;view->pageNavigator()->jump(p,pending.hasPoint?pending.point:QPointF(),z);hasPending=false;}}
-    void download(QUrl u){statusBar()->showMessage("Downloading linked PDF…");QNetworkRequest req(u);req.setAttribute(QNetworkRequest::RedirectPolicyAttribute,QNetworkRequest::NoLessSafeRedirectPolicy);auto*r=net.get(req);connect(r,&QNetworkReply::finished,this,[this,r,u]{auto bytes=r->readAll();if(r->error()!=QNetworkReply::NoError){statusBar()->showMessage("Download failed: "+r->errorString());r->deleteLater();return;}auto d=QStandardPaths::writableLocation(QStandardPaths::CacheLocation)+"/pdf";QDir().mkpath(d);auto name=QFileInfo(u.path()).fileName();if(name.isEmpty())name="linked.pdf";auto path=d+"/"+name;QFile f(path);if(f.open(QIODevice::WriteOnly)){f.write(bytes);f.close();openPdf(path);}r->deleteLater();});}
-    QPdfDocument*doc=nullptr;QPdfView*view=nullptr;InfiniteCanvas*canvas=nullptr;QSpinBox*page=nullptr;QNetworkAccessManager net;QTimer timer;QString pdfPath;Destination pending;bool hasPending=false;
+    QPainterPath smoothPath(const QVector<QPointF> &pts) const {
+        QPainterPath path;
+        if (pts.isEmpty()) return path;
+        path.moveTo(pts.first());
+        if (pts.size() == 1) {
+            path.lineTo(pts.first() + QPointF(0.01, 0.01));
+            return path;
+        }
+        if (pts.size() == 2) {
+            path.lineTo(pts.last());
+            return path;
+        }
+        for (int i = 1; i < pts.size() - 1; ++i) {
+            const QPointF mid = (pts[i] + pts[i + 1]) / 2.0;
+            path.quadTo(pts[i], mid);
+        }
+        path.lineTo(pts.last());
+        return path;
+    }
+
+    void eraseAt(const QPointF &point) {
+        QPainterPath eraserPath;
+        eraserPath.addEllipse(point, 13.0, 13.0);
+        const auto candidates = scene()->items(eraserPath.boundingRect());
+        bool removed = false;
+        for (auto *graphicsItem : candidates) {
+            auto *pathItem = qgraphicsitem_cast<QGraphicsPathItem *>(graphicsItem);
+            if (!pathItem || pathItem == active) continue;
+            QPainterPathStroker stroker;
+            stroker.setWidth(qMax<qreal>(pathItem->pen().widthF(), 2.0) + 22.0);
+            const auto expanded = stroker.createStroke(pathItem->path());
+            if (expanded.intersects(eraserPath)) {
+                strokes.removeAll(pathItem);
+                scene()->removeItem(pathItem);
+                delete pathItem;
+                removed = true;
+            }
+        }
+        if (removed) emit changed();
+        viewport()->update();
+    }
+
+    QColor colour = QColor("#b38a16");
+    qreal strokeWidth = 3.2;
+    bool eraser = false;
+    bool panning = false;
+    QPoint lastPan;
+    QVector<QPointF> points;
+    QGraphicsPathItem *active = nullptr;
+    QList<QGraphicsPathItem *> strokes;
 };
-int main(int argc,char**argv){QApplication app(argc,argv);QApplication::setApplicationName("pinpoint-canvas");QApplication::setOrganizationName("Barath207");QCommandLineParser p;p.addHelpOption();p.addVersionOption();p.addPositionalArgument("url-or-pdf","PDF URL or local file");p.process(app);const QString serverName="pinpoint-canvas-instance";QLocalSocket sock;sock.connectToServer(serverName);if(sock.waitForConnected(120)){if(!p.positionalArguments().isEmpty()){sock.write(p.positionalArguments().first().toUtf8());sock.flush();sock.waitForBytesWritten(500);}return 0;}QLocalServer::removeServer(serverName);QLocalServer server;server.listen(serverName);Window w;QObject::connect(&server,&QLocalServer::newConnection,&w,[&]{while(auto*s=server.nextPendingConnection()){QObject::connect(s,&QLocalSocket::readyRead,&w,[&w,s]{w.openArg(QString::fromUtf8(s->readAll()));s->deleteLater();});}});if(!p.positionalArguments().isEmpty())w.openArg(p.positionalArguments().first());w.show();return app.exec();}
+
+class Window final : public QMainWindow {
+public:
+    Window() {
+        setWindowTitle("Pinpoint Canvas");
+        resize(1500, 920);
+        setMinimumSize(980, 620);
+        setStyleSheet(R"(
+            QMainWindow,QWidget#root{background:#111827;color:#e7edf6}
+            QToolBar{background:#111827;border:0;border-bottom:1px solid #273449;spacing:5px;padding:7px 12px}
+            QToolButton{color:#dce5f2;background:transparent;border:1px solid transparent;border-radius:8px;padding:7px}
+            QToolButton:hover{background:#202d41;border-color:#34445d}
+            QToolButton:checked{background:#263c58;border:1px solid #52739a}
+            QSplitter::handle{background:#273449;width:5px}
+            QStatusBar{background:#111827;color:#9eacc0;border-top:1px solid #273449}
+            QLabel#brand{color:#e6bd62;font-size:17px;font-weight:700;padding:0 12px 0 5px}
+            QLabel#panelTitle{color:#9eacc0;font-size:10px;font-weight:700;letter-spacing:1px;padding-left:14px}
+            QSpinBox{background:#1a2638;color:#e7edf6;border:1px solid #34445d;border-radius:6px;padding:5px 8px;min-width:88px}
+        )");
+        doc = new QPdfDocument(this);
+        build();
+        saveTimer.setSingleShot(true);
+        saveTimer.setInterval(650);
+        connect(&saveTimer, &QTimer::timeout, this, [this] { save(); });
+        connect(canvas, &InfiniteCanvas::changed, this, [this] {
+            if (!pdfPath.isEmpty()) saveTimer.start();
+        });
+    }
+
+    void openArg(const QString &arg) {
+        const QUrl url(arg);
+        if ((url.scheme() == "http" || url.scheme() == "https") && url.isValid()) {
+            if (isPdfUrl(url)) { pending = parseDestination(url); hasPending = true; download(url); }
+            else QDesktopServices::openUrl(url);
+            return;
+        }
+        if (QFileInfo::exists(arg)) openPdf(arg);
+    }
+
+private:
+    QToolButton *iconButton(QToolBar *bar, int iconKind, const QString &tip,
+                            const std::function<void()> &action, bool checkable = false) {
+        auto *button = new QToolButton;
+        button->setIcon(glyphIcon(iconKind));
+        button->setIconSize(QSize(21, 21));
+        button->setToolButtonStyle(Qt::ToolButtonIconOnly);
+        button->setAutoRaise(true);
+        button->setCheckable(checkable);
+        button->setToolTip(tip);
+        button->setAccessibleName(tip);
+        button->setFixedSize(38, 36);
+        bar->addWidget(button);
+        connect(button, &QToolButton::clicked, this, [action] { action(); });
+        return button;
+    }
+
+    QWidget *panelHeader(const QString &title) {
+        auto *header = new QWidget;
+        header->setFixedHeight(48);
+        auto *layout = new QHBoxLayout(header);
+        layout->setContentsMargins(0, 0, 10, 0);
+        layout->setSpacing(8);
+        auto *label = new QLabel(title);
+        label->setObjectName("panelTitle");
+        layout->addWidget(label);
+        layout->addStretch();
+        return header;
+    }
+
+    void build() {
+        auto *root = new QWidget;
+        root->setObjectName("root");
+        auto *outer = new QVBoxLayout(root);
+        outer->setContentsMargins(0, 0, 0, 0);
+        outer->setSpacing(0);
+
+        auto *mainBar = new QToolBar;
+        mainBar->setMovable(false);
+        mainBar->setIconSize(QSize(21, 21));
+        auto *brand = new QLabel("✦  PINPOINT CANVAS");
+        brand->setObjectName("brand");
+        mainBar->addWidget(brand);
+        mainBar->addSeparator();
+        iconButton(mainBar, 0, "Open PDF", [this] {
+            const auto file = QFileDialog::getOpenFileName(this, "Open PDF", {}, "PDF documents (*.pdf)");
+            if (!file.isEmpty()) openPdf(file);
+        });
+        iconButton(mainBar, 1, "Undo last stroke", [this] { canvas->undo(); });
+        iconButton(mainBar, 2, "Save workspace", [this] { save(); });
+        outer->addWidget(mainBar);
+
+        auto *split = new QSplitter(Qt::Horizontal);
+        split->setHandleWidth(5);
+        split->setChildrenCollapsible(false);
+
+        auto *left = new QWidget;
+        left->setMinimumWidth(330);
+        auto *leftLayout = new QVBoxLayout(left);
+        leftLayout->setContentsMargins(0, 0, 0, 0);
+        leftLayout->setSpacing(0);
+        auto *pdfHeader = panelHeader("PDF DOCUMENT");
+        auto *pdfHeaderLayout = qobject_cast<QHBoxLayout *>(pdfHeader->layout());
+        page = new QSpinBox;
+        page->setPrefix("Page ");
+        page->setMinimum(1);
+        page->setMaximum(1);
+        pdfHeaderLayout->addWidget(page);
+        leftLayout->addWidget(pdfHeader);
+        view = new QPdfView;
+        view->setDocument(doc);
+        view->setPageMode(QPdfView::PageMode::MultiPage);
+        view->setZoomMode(QPdfView::ZoomMode::FitToWidth);
+        view->setStyleSheet("QPdfView{background:#202733;border:0}");
+        leftLayout->addWidget(view, 1);
+        connect(page, qOverload<int>(&QSpinBox::valueChanged), this, [this](int value) {
+            view->pageNavigator()->jump(value - 1, QPointF(), 0);
+        });
+        connect(doc, &QPdfDocument::pageCountChanged, this, [this](int count) {
+            page->setMaximum(qMax(1, count));
+        });
+        connect(view->pageNavigator(), &QPdfPageNavigator::currentPageChanged, this, [this](int current) {
+            page->blockSignals(true);
+            page->setValue(current + 1);
+            page->blockSignals(false);
+        });
+
+        auto *right = new QWidget;
+        right->setMinimumWidth(360);
+        auto *rightLayout = new QVBoxLayout(right);
+        rightLayout->setContentsMargins(0, 0, 0, 0);
+        rightLayout->setSpacing(0);
+        auto *canvasHeader = new QWidget;
+        canvasHeader->setFixedHeight(48);
+        auto *tools = new QToolBar;
+        tools->setMovable(false);
+        tools->setIconSize(QSize(21, 21));
+        tools->addWidget([] {
+            auto *label = new QLabel("WORKSPACE");
+            label->setObjectName("panelTitle");
+            return label;
+        }());
+        tools->addSeparator();
+        auto *pen = iconButton(tools, 3, "Pen", [this] { canvas->setEraser(false); }, true);
+        auto *eraser = iconButton(tools, 4, "Eraser", [this] { canvas->setEraser(true); }, true);
+        auto *toolGroup = new QButtonGroup(this);
+        toolGroup->setExclusive(true);
+        toolGroup->addButton(pen);
+        toolGroup->addButton(eraser);
+        pen->setChecked(true);
+        iconButton(tools, 5, "Choose pen colour", [this] {
+            const auto chosen = QColorDialog::getColor(canvas->currentColour(), this, "Pen colour");
+            if (chosen.isValid()) canvas->setColour(chosen);
+        });
+        tools->addSeparator();
+        iconButton(tools, 6, "Fine stroke", [this] { canvas->setWidth(2.0); });
+        iconButton(tools, 7, "Bold stroke", [this] { canvas->setWidth(5.0); });
+        iconButton(tools, 8, "Zoom canvas to pointer: Ctrl + wheel", [] {});
+        canvasHeader->setLayout(new QHBoxLayout);
+        canvasHeader->layout()->setContentsMargins(0, 0, 8, 0);
+        canvasHeader->layout()->addWidget(tools);
+        rightLayout->addWidget(canvasHeader);
+        canvas = new InfiniteCanvas;
+        rightLayout->addWidget(canvas, 1);
+
+        connect(canvas, &InfiniteCanvas::toolChanged, this, [pen, eraser](bool isEraser) {
+            pen->setChecked(!isEraser);
+            eraser->setChecked(isEraser);
+        });
+
+        split->addWidget(left);
+        split->addWidget(right);
+        split->setStretchFactor(0, 44);
+        split->setStretchFactor(1, 56);
+        split->setSizes({650, 850});
+        outer->addWidget(split, 1);
+        setCentralWidget(root);
+        statusBar()->showMessage("Ready  ·  Middle-drag to pan  ·  Ctrl + wheel to zoom canvas");
+    }
+
+    QString workspacePath() const {
+        const auto directory = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/workspaces";
+        QDir().mkpath(directory);
+        const auto hash = QCryptographicHash::hash(pdfPath.toUtf8(), QCryptographicHash::Sha256).toHex();
+        return directory + "/" + hash + ".json";
+    }
+
+    void save() {
+        if (pdfPath.isEmpty()) return;
+        QJsonObject object;
+        object["pdf"] = pdfPath;
+        object["strokes"] = canvas->data();
+        object["page"] = view->pageNavigator()->currentPage();
+        object["zoom"] = view->zoomFactor();
+        QFile file(workspacePath());
+        if (file.open(QIODevice::WriteOnly)) {
+            file.write(QJsonDocument(object).toJson(QJsonDocument::Compact));
+            statusBar()->showMessage("Workspace saved", 1800);
+        }
+    }
+
+    void restore() {
+        QFile file(workspacePath());
+        if (!file.open(QIODevice::ReadOnly)) { canvas->clear(); return; }
+        const auto object = QJsonDocument::fromJson(file.readAll()).object();
+        canvas->restore(object["strokes"].toArray());
+        const int savedPage = object["page"].toInt();
+        if (savedPage >= 0 && savedPage < doc->pageCount())
+            view->pageNavigator()->jump(savedPage, QPointF(), object["zoom"].toDouble());
+    }
+
+    void openPdf(const QString &filePath) {
+        doc->close();
+        if (doc->load(filePath) != QPdfDocument::Error::None) {
+            statusBar()->showMessage("Could not open this PDF");
+            return;
+        }
+        pdfPath = filePath;
+        setWindowTitle("Pinpoint Canvas  ·  " + QFileInfo(filePath).fileName());
+        restore();
+        if (hasPending) {
+            const int targetPage = qBound(0, pending.page, qMax(0, doc->pageCount() - 1));
+            const qreal targetZoom = pending.hasZoom ? pending.zoom * 1.333333 : 0;
+            view->pageNavigator()->jump(targetPage, pending.hasPoint ? pending.point : QPointF(), targetZoom);
+            hasPending = false;
+        }
+    }
+
+    void download(const QUrl &url) {
+        statusBar()->showMessage("Downloading linked PDF…");
+        QNetworkRequest request(url);
+        request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
+        auto *reply = network.get(request);
+        connect(reply, &QNetworkReply::finished, this, [this, reply, url] {
+            const auto bytes = reply->readAll();
+            if (reply->error() != QNetworkReply::NoError) {
+                statusBar()->showMessage("Download failed: " + reply->errorString());
+                reply->deleteLater();
+                return;
+            }
+            const auto directory = QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/pdf";
+            QDir().mkpath(directory);
+            auto filename = QFileInfo(url.path()).fileName();
+            if (filename.isEmpty()) filename = "linked.pdf";
+            const auto localPath = directory + "/" + filename;
+            QFile file(localPath);
+            if (file.open(QIODevice::WriteOnly)) {
+                file.write(bytes);
+                file.close();
+                openPdf(localPath);
+            } else {
+                statusBar()->showMessage("Could not save downloaded PDF");
+            }
+            reply->deleteLater();
+        });
+    }
+
+    QPdfDocument *doc = nullptr;
+    QPdfView *view = nullptr;
+    InfiniteCanvas *canvas = nullptr;
+    QSpinBox *page = nullptr;
+    QNetworkAccessManager network;
+    QTimer saveTimer;
+    QString pdfPath;
+    Destination pending;
+    bool hasPending = false;
+};
+
+int main(int argc, char **argv) {
+    QApplication app(argc, argv);
+    QApplication::setApplicationName("pinpoint-canvas");
+    QApplication::setOrganizationName("Barath207");
+    QCommandLineParser parser;
+    parser.addHelpOption();
+    parser.addVersionOption();
+    parser.addPositionalArgument("url-or-pdf", "PDF URL or local file");
+    parser.process(app);
+
+    const QString serverName = "pinpoint-canvas-instance";
+    QLocalSocket socket;
+    socket.connectToServer(serverName);
+    if (socket.waitForConnected(120)) {
+        if (!parser.positionalArguments().isEmpty()) {
+            socket.write(parser.positionalArguments().first().toUtf8());
+            socket.flush();
+            socket.waitForBytesWritten(500);
+        }
+        return 0;
+    }
+
+    QLocalServer::removeServer(serverName);
+    QLocalServer server;
+    server.listen(serverName);
+    Window window;
+    QObject::connect(&server, &QLocalServer::newConnection, &window, [&] {
+        while (auto *client = server.nextPendingConnection()) {
+            QObject::connect(client, &QLocalSocket::readyRead, &window, [&window, client] {
+                window.openArg(QString::fromUtf8(client->readAll()));
+                client->deleteLater();
+            });
+        }
+    });
+    if (!parser.positionalArguments().isEmpty())
+        window.openArg(parser.positionalArguments().first());
+    window.show();
+    return app.exec();
+}
 
 #include "main.moc"
