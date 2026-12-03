@@ -1,59 +1,75 @@
 # Pinpoint Canvas
 
-A native C++20 / Qt 6 PDF reader with an infinite handwritten calculation canvas, designed for Fedora KDE and other Linux desktops.
+Pinpoint Canvas is a lightweight native C++20 / Qt 6 PDF workspace for studying: the PDF stays on the left and a separate, expansive handwritten workspace stays on the right.
 
-**Status: early MVP scaffold.** This is the first development source drop, not a feature-complete or verified production release.
+> **Development status: preview / beta.** This build is suitable for testing the split-workspace workflow. It is not yet a fully verified replacement for a mature PDF annotator.
 
-## Current MVP
-- Split PDF reader + cream dotted infinite canvas.
-- Local PDF opening and remote PDF downloading from an incoming URL.
-- Parses common `#page=N&zoom=percent,left,top` PDF fragments.
-- Single-instance URL handoff.
-- Mouse pen, eraser, colour, stroke widths, undo, panning and canvas zoom.
-- Per-PDF stroke persistence and reading page/zoom restoration.
-- CMake project, CI workflow and AppImage release workflow.
+## What works in this build
 
-## Fedora build
+- Side-by-side PDF reader and warm, distraction-free drawing canvas.
+- Open local PDFs or pass a direct HTTP(S) PDF URL to the app.
+- Parse common PDF fragments such as `#page=2&zoom=100,0,385` before downloading, then navigate to the requested page and best-effort position.
+- Single-instance URL handoff, so a second launch sends the link to the existing window.
+- Pen, eraser, colour picker, thin/thick strokes, undo, canvas pan and zoom.
+- Automatic per-PDF workspace saving, plus save on close and restoration of the last reading page.
+- Atomic workspace writes and URL-hash-based PDF cache filenames to avoid partial saves and same-name collisions.
+- Keyboard shortcuts: Ctrl+O open, Ctrl+S save, Ctrl+Z undo.
+- Dark navy application frame, icon-only toolbar and warm canvas.
+
+## Known limitations
+
+- Deep-link coordinates are best-effort. Exact pixel parity with Chromium/Brave has not been verified for every PDF crop box, rotation, zoom convention or PDF producer.
+- This preview does not yet implement a thumbnail rail, PDF text search, bookmarks, text selection or rich PDF markup.
+- XP-Pen pressure/tilt, tablet eraser and configurable tablet buttons have not been fully implemented or validated.
+- Canvas drawings are stored separately from the PDF, not embedded into or exported as PDF annotations.
+- The external URL handler is not safe to set as the global HTTP/HTTPS default until a non-PDF browser fallback is added. Some PDF readers also open links internally and may bypass desktop URL handlers.
+- Fedora KDE runtime testing on multiple displays/tablet configurations is still required.
+
+## Fedora KDE
+
+The portable AppImage is the easiest route:
+
+```bash
+chmod +x Pinpoint-Canvas-x86_64.AppImage
+./Pinpoint-Canvas-x86_64.AppImage
+```
+
+If the AppImage runtime asks for FUSE and it is not installed:
+
+```bash
+sudo dnf install fuse fuse-libs
+```
+
+You can also build from source:
 
 ```bash
 sudo dnf install gcc-c++ cmake ninja-build qt6-qtbase-devel qt6-qtpdf-devel
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
-cmake --build build
+cmake --build build --parallel 2
 ./build/pinpoint-canvas
 ```
 
-Package names may vary slightly by Fedora release. The application requires Qt 6 Widgets, Qt PDF and Qt PDF Widgets.
+Package names may vary slightly by Fedora release. The application requires Qt 6 Widgets, Network, PDF and PDF Widgets.
 
-## Open a linked PDF directly
+## Open a pinpointed PDF URL
 
 ```bash
-./build/pinpoint-canvas 'https://resource.cdn.icai.org/89270bos-aps3012-int-p1.pdf#page=2&zoom=100,0,385'
+./Pinpoint-Canvas-x86_64.AppImage 'https://resource.cdn.icai.org/89270bos-aps3012-int-p1.pdf#page=2&zoom=100,0,385'
 ```
 
-The URL fragment is parsed before downloading; fragments are not sent to the HTTP server. The page index is converted to Qt's zero-based page numbering. The current coordinate conversion is best-effort and has **not** yet been validated for browser-identical positioning across rotated pages, crop boxes, PDF producers or every viewer.
+The URL fragment is parsed locally and is not sent to the PDF server. Page numbering is converted to Qt's zero-based index. The coordinate conversion is best-effort, not guaranteed to match every browser PDF viewer exactly.
 
-## External PDF-reader links on Linux
+## Using links from another PDF reader
 
-The desktop entry advertises HTTP/HTTPS scheme handling. Choosing Pinpoint Canvas as the system HTTP/HTTPS handler can route external links to it, but it also routes ordinary website links. **Do not set it as the system-wide default yet:** the non-PDF browser fallback is not implemented and could loop back into the application.
+If your PDF reader offers **Open Link With…** or an external application action, select Pinpoint Canvas and pass the complete URL. For readers that delegate links to the desktop URL handler, you can test a per-user handler registration, but do not change your global HTTP/HTTPS default yet: ordinary websites are not routed to a configured fallback browser in this preview.
 
-Some PDF readers handle links internally or apply their own link policy, bypassing the desktop URL handler. Those readers require a reader-specific "open with" action or integration.
+## Workspace storage
 
-## Not yet implemented / not yet verified
+Workspace JSON files are saved under Qt's application-data directory in a `workspaces` folder. Each PDF gets its own workspace based on its local path. Downloaded PDFs are cached separately under Qt's cache directory.
 
-- Pixel-perfect reproduction of the supplied design reference.
-- Page thumbnail strip, PDF text search, bookmarks and rich PDF annotations.
-- XP-Pen pressure/tilt, tablet eraser and tablet-button support.
-- Browser-identical deep-link coordinate parity and named destinations.
-- Safe fallback to the user's previous browser for non-PDF HTTP/HTTPS links.
-- Full PDF cache validation, duplicate filename handling and robust multi-question canvas regions.
-- Successful build/runtime testing on Fedora KDE.
-- Successful GitHub Actions CI and AppImage release.
+## Build and release
 
-See [PROJECT_STATUS.md](PROJECT_STATUS.md). Do not publish a stable release until CI passes and the sample ICAI deep link is compared against Brave/Chrome on Fedora KDE.
-
-## AppImage release
-
-After CI is green, create and push a version tag such as `v0.1.0`. The workflow in `.github/workflows/release.yml` builds an x86_64 AppImage and attaches it to a GitHub Release.
+GitHub Actions builds the Linux executable and x86_64 AppImage. Check the [Actions page](https://github.com/barath-207/Pinpoint-Canvas/actions) for the latest build. Releases are marked pre-release until the remaining limitations and Fedora hardware testing are complete.
 
 ## License
 
