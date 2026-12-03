@@ -1,15 +1,17 @@
-name: Build
+name: Build Pinpoint Canvas
 on:
   push:
     branches: [main]
   pull_request:
   workflow_dispatch:
+permissions:
+  contents: read
 jobs:
   linux:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - name: Install Qt
+      - name: Install Qt and build dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y cmake ninja-build g++ qt6-base-dev qt6-base-dev-tools qt6-pdf-dev
@@ -17,3 +19,10 @@ jobs:
         run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
       - name: Build
         run: cmake --build build --parallel 2
+      - name: Upload compiled Linux executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: pinpoint-canvas-linux-x86_64
+          path: build/pinpoint-canvas
+          if-no-files-found: error
+          retention-days: 14
