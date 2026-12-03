@@ -47,6 +47,7 @@ static Destination parseDestination(const QUrl &u) {
 }
 static bool isPdfUrl(const QUrl &u){return u.path().endsWith(".pdf",Qt::CaseInsensitive);}
 class InfiniteCanvas final:public QGraphicsView{
+    Q_OBJECT
 public:
     explicit InfiniteCanvas(QWidget*p=nullptr):QGraphicsView(p){auto*s=new QGraphicsScene(this);s->setSceneRect(-100000,-100000,200000,200000);setScene(s);setRenderHint(QPainter::Antialiasing);setTransformationAnchor(AnchorUnderMouse);setFrameShape(QFrame::NoFrame);setBackgroundBrush(QColor("#f5f0e5"));}
     void setColour(QColor c){colour=c;eraser=false;} void setWidth(qreal w){width=w;} void setEraser(bool e){eraser=e;}
