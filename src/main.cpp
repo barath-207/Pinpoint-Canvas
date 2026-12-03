@@ -37,6 +37,7 @@
 #include <QDesktopServices>
 #include <QPainter>
 #include <QPainterPathStroker>
+#include <QLineF>
 #include <QButtonGroup>
 #include <QFrame>
 #include <QStyle>
@@ -221,7 +222,7 @@ protected:
 
     void mousePressEvent(QMouseEvent *event) override {
         if (event->button() == Qt::MiddleButton ||
-            (event->button() == Qt::LeftButton && (event->modifiers() & Qt::SpaceModifier))) {
+            (event->button() == Qt::LeftButton && (event->modifiers() & Qt::AltModifier))) {
             panning = true;
             lastPan = event->pos();
             viewport()->setCursor(Qt::ClosedHandCursor);
@@ -504,7 +505,7 @@ private:
         tools->addSeparator();
         iconButton(tools, 6, "Fine stroke", [this] { canvas->setWidth(2.0); });
         iconButton(tools, 7, "Bold stroke", [this] { canvas->setWidth(5.0); });
-        iconButton(tools, 8, "Zoom canvas to pointer: Ctrl + wheel", [] {});
+        iconButton(tools, 8, "Reset canvas zoom", [this] { canvas->resetTransform(); });
         canvasHeader->setLayout(new QHBoxLayout);
         canvasHeader->layout()->setContentsMargins(0, 0, 8, 0);
         canvasHeader->layout()->addWidget(tools);
