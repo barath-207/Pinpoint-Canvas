@@ -43,6 +43,8 @@
 #include <QHash>
 #include <QFrame>
 #include <QStyle>
+#include <QShortcut>
+#include <QCloseEvent>
 #include <QFont>
 #include <functional>
 #include <cmath>
@@ -472,6 +474,7 @@ private:
             page->blockSignals(true);
             page->setValue(current + 1);
             page->blockSignals(false);
+            if (!pdfPath.isEmpty()) saveTimer.start();
         });
 
         auto *right = new QWidget;
@@ -524,7 +527,21 @@ private:
         split->setSizes({650, 850});
         outer->addWidget(split, 1);
         setCentralWidget(root);
+        auto *openShortcut = new QShortcut(QKeySequence::Open, this);
+        connect(openShortcut, &QShortcut::activated, this, [this] {
+            const auto file = QFileDialog::getOpenFileName(this, "Open PDF", {}, "PDF documents (*.pdf)");
+            if (!file.isEmpty()) openPdf(file);
+        });
+        auto *saveShortcut = new QShortcut(QKeySequence::Save, this);
+        connect(saveShortcut, &QShortcut::activated, this, [this] { save(); });
+        auto *undoShortcut = new QShortcut(QKeySequence::Undo, this);
+        connect(undoShortcut, &QShortcut::activated, canvas, &InfiniteCanvas::undo);
         statusBar()->showMessage("Ready  ·  Middle-drag to pan  ·  Ctrl + wheel to zoom canvas");
+    }
+
+    void closeEvent(QCloseEvent *event) override {
+        save();
+        QMainWindow::closeEvent(event);
     }
 
     QString workspacePath() const {
@@ -562,6 +579,7 @@ private:
     }
 
     void openPdf(const QString &filePath) {
+        if (!pdfPath.isEmpty()) save();
         doc->close();
         if (doc->load(filePath) != QPdfDocument::Error::None) {
             statusBar()->showMessage("Could not open this PDF");
