@@ -1,7 +1,7 @@
 name: Build Pinpoint Canvas AppImage
 on:
   push:
-    branches: [main]
+    branches: [main, 'release/**']
     tags: ['v*']
   workflow_dispatch:
 permissions:
@@ -42,7 +42,16 @@ jobs:
           path: Pinpoint-Canvas-x86_64.AppImage
           if-no-files-found: error
           retention-days: 30
-      - name: Publish GitHub Release
+      - name: Publish preview release
+        if: startsWith(github.ref, 'refs/heads/release/')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v0.1.0-beta.1
+          target_commitish: ${{ github.sha }}
+          prerelease: true
+          generate_release_notes: true
+          files: Pinpoint-Canvas-x86_64.AppImage
+      - name: Publish tagged release
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
