@@ -1,4 +1,4 @@
-name: AppImage release
+name: Build Pinpoint Canvas AppImage
 on:
   push:
     tags: ['v*']
@@ -34,8 +34,16 @@ jobs:
           export PATH="$PWD:$PATH"
           ./linuxdeploy --appdir AppDir --plugin qt --output appimage
           mv ./*.AppImage Pinpoint-Canvas-x86_64.AppImage
-      - uses: softprops/action-gh-release@v2
+      - name: Upload AppImage build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Pinpoint-Canvas-AppImage-x86_64
+          path: Pinpoint-Canvas-x86_64.AppImage
+          if-no-files-found: error
+          retention-days: 30
+      - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
         with:
           generate_release_notes: true
           files: Pinpoint-Canvas-x86_64.AppImage
