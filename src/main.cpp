@@ -39,6 +39,7 @@
 #include <QPainterPathStroker>
 #include <QLineF>
 #include <QButtonGroup>
+#include <QHash>
 #include <QFrame>
 #include <QStyle>
 #include <QFont>
@@ -154,11 +155,9 @@ public:
         for (auto *item : strokes) {
             QJsonObject obj;
             QJsonArray points;
-            const auto path = item->path();
-            for (int i = 0; i < path.elementCount(); ++i) {
-                const auto e = path.elementAt(i);
-                points.append(QJsonArray{e.x, e.y});
-            }
+            const auto samples = strokeSamples.value(item);
+            for (const auto &sample : samples)
+                points.append(QJsonArray{sample.x(), sample.y()});
             obj["points"] = points;
             obj["colour"] = item->pen().color().name(QColor::HexArgb);
             obj["width"] = item->pen().widthF();
@@ -173,16 +172,17 @@ public:
             const auto obj = value.toObject();
             const auto points = obj["points"].toArray();
             if (points.isEmpty()) continue;
-            QPainterPath path;
-            for (int i = 0; i < points.size(); ++i) {
-                const auto pair = points[i].toArray();
+            QVector<QPointF> samples;
+            for (const auto &pointValue : points) {
+                const auto pair = pointValue.toArray();
                 if (pair.size() != 2) continue;
-                const QPointF point(pair[0].toDouble(), pair[1].toDouble());
-                if (i == 0) path.moveTo(point); else path.lineTo(point);
+                samples.append(QPointF(pair[0].toDouble(), pair[1].toDouble()));
             }
-            auto *item = scene()->addPath(path, QPen(QColor(obj["colour"].toString()),
+            if (samples.isEmpty()) continue;
+            auto *item = scene()->addPath(smoothPath(samples), QPen(QColor(obj["colour"].toString()),
                 obj["width"].toDouble(3), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
             strokes.append(item);
+            strokeSamples.insert(item, samples);
         }
         viewport()->update();
     }
@@ -190,12 +190,14 @@ public:
     void clear() {
         for (auto *item : strokes) { scene()->removeItem(item); delete item; }
         strokes.clear();
+        strokeSamples.clear();
         viewport()->update();
     }
 
     void undo() {
         if (strokes.isEmpty()) return;
         auto *item = strokes.takeLast();
+        strokeSamples.remove(item);
         scene()->removeItem(item);
         delete item;
         emit changed();
@@ -209,15 +211,6 @@ signals:
 protected:
     void drawBackground(QPainter *painter, const QRectF &rect) override {
         painter->fillRect(rect, QColor("#f5efe4"));
-        const qreal spacing = 28.0;
-        painter->setPen(QPen(QColor(167, 151, 127, 65), 1.0));
-        const qreal left = std::floor(rect.left() / spacing) * spacing;
-        const qreal top = std::floor(rect.top() / spacing) * spacing;
-        int count = 0;
-        for (qreal x = left; x < rect.right() && count < 5000; x += spacing) {
-            for (qreal y = top; y < rect.bottom() && count < 5000; y += spacing, ++count)
-                painter->drawPoint(QPointF(x, y));
-        }
     }
 
     void mousePressEvent(QMouseEvent *event) override {
@@ -237,6 +230,7 @@ protected:
             active = scene()->addPath(QPainterPath(point),
                 QPen(colour, strokeWidth, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
             strokes.append(active);
+            strokeSamples.insert(active, points);
             event->accept();
             return;
         }
@@ -256,6 +250,7 @@ protected:
             const QPointF point = mapToScene(event->pos());
             if (points.isEmpty() || QLineF(points.last(), point).length() >= 0.65) {
                 points.append(point);
+                strokeSamples[active] = points;
                 active->setPath(smoothPath(points));
             }
             event->accept();
@@ -278,6 +273,7 @@ protected:
         }
         if (event->button() == Qt::LeftButton && active) {
             active->setPath(smoothPath(points));
+            strokeSamples[active] = points;
             active = nullptr;
             points.clear();
             emit changed();
@@ -331,6 +327,7 @@ private:
             const auto expanded = stroker.createStroke(pathItem->path());
             if (expanded.intersects(eraserPath)) {
                 strokes.removeAll(pathItem);
+                strokeSamples.remove(pathItem);
                 scene()->removeItem(pathItem);
                 delete pathItem;
                 removed = true;
@@ -348,6 +345,7 @@ private:
     QVector<QPointF> points;
     QGraphicsPathItem *active = nullptr;
     QList<QGraphicsPathItem *> strokes;
+    QHash<QGraphicsPathItem *, QVector<QPointF>> strokeSamples;
 };
 
 class Window final : public QMainWindow {
