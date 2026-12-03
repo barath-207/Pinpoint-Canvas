@@ -1,4 +1,4 @@
-name: Build Pinpoint Canvas AppImage
+name: Build Pinpoint PDF and capture screenshots
 on:
   push:
     branches: [main, 'release/**']
@@ -14,7 +14,7 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential cmake ninja-build qt6-base-dev qt6-base-dev-tools qt6-pdf-dev file wget libfuse2t64
+          sudo apt-get install -y build-essential cmake ninja-build qt6-base-dev qt6-base-dev-tools qt6-pdf-dev file wget libfuse2t64 xvfb xdotool imagemagick python3-reportlab
       - name: Build application
         run: |
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
@@ -23,6 +23,55 @@ jobs:
           mkdir -p AppDir/usr/share/icons/hicolor/scalable/apps
           cp resources/pinpoint-canvas.svg AppDir/usr/share/icons/hicolor/scalable/apps/pinpoint-canvas.svg
           cp packaging/io.github.barath207.PinpointCanvas.desktop AppDir/usr/share/applications/
+      - name: Capture application screenshots on the GitHub runner
+        run: |
+          mkdir -p screenshots
+          python3 - <<'PY'
+          from reportlab.pdfgen import canvas
+          from reportlab.lib.pagesizes import A4
+          c = canvas.Canvas("preview-sample.pdf", pagesize=A4)
+          w, h = A4
+          c.setFillColorRGB(.04,.39,.84)
+          c.setFont("Helvetica-Bold", 25)
+          c.drawString(54, h-75, "Pinpoint PDF")
+          c.setFillColorRGB(.16,.16,.18)
+          c.setFont("Helvetica", 12)
+          c.drawString(54, h-105, "A calm, focused space for reading and handwritten study notes.")
+          c.setStrokeColorRGB(.86,.86,.89)
+          c.line(54,h-125,w-54,h-125)
+          c.setFont("Helvetica-Bold", 16)
+          c.drawString(54,h-165,"Study notes")
+          c.setFont("Helvetica", 11)
+          lines = ["Read with focus. Annotate with precision.",
+                   "Keep your PDF and handwritten thoughts together.",
+                   "Your workspace is saved automatically.",
+                   "Use the pen palette to choose colour and stroke weight."]
+          for i,line in enumerate(lines):
+              c.drawString(65,h-195-i*25,u"•  "+line)
+          c.setFillColorRGB(.04,.39,.84)
+          c.roundRect(54,90, w-108,80,10,fill=1,stroke=0)
+          c.setFillColorRGB(1,1,1)
+          c.setFont("Helvetica-Bold",13)
+          c.drawString(72,135,"Made for uninterrupted study")
+          c.setFont("Helvetica",10)
+          c.drawString(72,115,"PDF reading  ·  Pen and eraser  ·  Persistent workspace")
+          c.save()
+          PY
+          xvfb-run -a sh -c '
+            ./build/pinpoint-canvas "$PWD/preview-sample.pdf" &
+            APP_PID=$!
+            sleep 4
+            import -window root screenshots/pinpoint-desktop.png
+            kill "$APP_PID" || true
+          '
+          test -s screenshots/pinpoint-desktop.png
+      - name: Upload screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: Pinpoint-PDF-Screenshots
+          path: screenshots/*.png
+          if-no-files-found: error
+          retention-days: 30
       - name: Bundle and create AppImage
         env:
           QMAKE: /usr/bin/qmake6
