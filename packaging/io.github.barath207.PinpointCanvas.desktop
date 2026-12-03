@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Pinpoint Canvas
+Comment=PDF reader with an infinite handwritten workspace
+Exec=pinpoint-canvas %u
+Icon=pinpoint-canvas
+Terminal=false
+Categories=Office;Education;Graphics;
+MimeType=application/pdf;x-scheme-handler/http;x-scheme-handler/https;
+StartupWMClass=pinpoint-canvas
