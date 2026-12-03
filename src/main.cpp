@@ -67,7 +67,7 @@ class Window final:public QMainWindow{
 public:
     Window(){setWindowTitle("Pinpoint Canvas");resize(1500,920);setStyleSheet("QMainWindow{background:#111827;color:#eee}QToolBar{background:#111827;border:0;border-bottom:1px solid #293548;spacing:8px;padding:7px}QToolButton{color:#e8edf5;background:transparent;border:1px solid transparent;border-radius:7px;padding:7px 10px}QToolButton:hover{background:#243248}QSplitter::handle{background:#263448;width:5px}QStatusBar{background:#111827;color:#aab6c8}");
         doc=new QPdfDocument(this);build();timer.setSingleShot(true);timer.setInterval(1000);connect(&timer,&QTimer::timeout,this,[this]{save();});connect(canvas,&InfiniteCanvas::changed,this,[this]{if(!pdfPath.isEmpty())timer.start();});}
-    void openArg(QString arg){QUrl u(arg);if((u.scheme()=="http"||u.scheme()=="https")&&u.isValid()){if(isPdfUrl(u)){pending=parseDestination(u);download(u);}else QDesktopServices::openUrl(u);return;}if(QFileInfo::exists(arg))openPdf(arg);}
+    void openArg(QString arg){QUrl u(arg);if((u.scheme()=="http"||u.scheme()=="https")&&u.isValid()){if(isPdfUrl(u)){pending=parseDestination(u);hasPending=true;download(u);}else QDesktopServices::openUrl(u);return;}if(QFileInfo::exists(arg))openPdf(arg);}
 private:
     void build(){auto*bar=addToolBar("Main");bar->setMovable(false);auto*brand=new QLabel("  ✦  Pinpoint Canvas  ");brand->setStyleSheet("color:#e3b95c;font-size:17px;font-weight:700");bar->addWidget(brand);
         auto add=[&](QString t,auto fn){auto*b=new QToolButton;b->setText(t);bar->addWidget(b);connect(b,&QToolButton::clicked,this,fn);};
