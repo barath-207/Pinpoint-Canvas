@@ -358,16 +358,23 @@ public:
         resize(1500, 920);
         setMinimumSize(980, 620);
         setStyleSheet(R"(
-            QMainWindow,QWidget#root{background:#111827;color:#e7edf6}
-            QToolBar{background:#111827;border:0;border-bottom:1px solid #273449;spacing:5px;padding:7px 12px}
-            QToolButton{color:#dce5f2;background:transparent;border:1px solid transparent;border-radius:8px;padding:7px}
-            QToolButton:hover{background:#202d41;border-color:#34445d}
-            QToolButton:checked{background:#263c58;border:1px solid #52739a}
-            QSplitter::handle{background:#273449;width:5px}
-            QStatusBar{background:#111827;color:#9eacc0;border-top:1px solid #273449}
-            QLabel#brand{color:#e6bd62;font-size:17px;font-weight:700;padding:0 12px 0 5px}
-            QLabel#panelTitle{color:#9eacc0;font-size:10px;font-weight:700;letter-spacing:1px;padding-left:14px}
-            QSpinBox{background:#1a2638;color:#e7edf6;border:1px solid #34445d;border-radius:6px;padding:5px 8px;min-width:88px}
+            QMainWindow,QWidget#root{background:#101827;color:#e9edf5;font-family:"Inter","Noto Sans",sans-serif}
+            QToolBar{background:#111a2b;border:0;border-bottom:1px solid #26334a;spacing:7px;padding:8px 15px}
+            QToolButton{color:#dce5f2;background:transparent;border:1px solid transparent;border-radius:10px;padding:7px}
+            QToolButton:hover{background:#202d43;border-color:#354763}
+            QToolButton:checked{background:#263c5a;border:1px solid #6582a8;color:#fff}
+            QSplitter::handle{background:#27364d;width:5px}
+            QStatusBar{background:#111a2b;color:#9eacc0;border:0;min-height:0;max-height:0}
+            QLabel#brand{color:#e9bd62;font-size:18px;font-weight:800;padding:0 18px 0 7px;letter-spacing:.4px}
+            QLabel#panelTitle{color:#93a2b8;font-size:10px;font-weight:800;letter-spacing:1.35px;padding-left:15px}
+            QLabel#documentName{color:#e1e8f2;font-size:12px;font-weight:600;padding-left:12px}
+            QSpinBox{background:#1b2940;color:#edf2fa;border:1px solid #344762;border-radius:9px;padding:7px 10px;min-width:94px;selection-background-color:#b28b36}
+            QPdfView{background:#e7e9ed;border:0}
+            QFrame#palette{background:#fffdf9;border:1px solid #e5dfd5;border-radius:16px}
+            QToolButton#paletteTool{background:transparent;border:0;border-radius:9px;padding:6px}
+            QToolButton#paletteTool:hover{background:#f0ece5}
+            QPushButton#swatch{border:2px solid #fff;border-radius:12px;min-width:24px;max-width:24px;min-height:24px;max-height:24px}
+            QPushButton#swatch:checked{border:3px solid #c49b38}
         )");
         doc = new QPdfDocument(this);
         build();
@@ -452,6 +459,9 @@ private:
         leftLayout->setSpacing(0);
         auto *pdfHeader = panelHeader("PDF DOCUMENT");
         auto *pdfHeaderLayout = qobject_cast<QHBoxLayout *>(pdfHeader->layout());
+        documentName = new QLabel("No document open");
+        documentName->setObjectName("documentName");
+        pdfHeaderLayout->insertWidget(1, documentName);
         page = new QSpinBox;
         page->setPrefix("Page ");
         page->setMinimum(1);
@@ -483,12 +493,12 @@ private:
         rightLayout->setContentsMargins(0, 0, 0, 0);
         rightLayout->setSpacing(0);
         auto *canvasHeader = new QWidget;
-        canvasHeader->setFixedHeight(48);
+        canvasHeader->setFixedHeight(54);
         auto *tools = new QToolBar;
         tools->setMovable(false);
         tools->setIconSize(QSize(21, 21));
         tools->addWidget([] {
-            auto *label = new QLabel("WORKSPACE");
+            auto *label = new QLabel("CANVAS 1");
             label->setObjectName("panelTitle");
             return label;
         }());
@@ -515,6 +525,60 @@ private:
         canvas = new InfiniteCanvas;
         rightLayout->addWidget(canvas, 1);
 
+        auto *paletteRow = new QWidget;
+        auto *paletteOuter = new QHBoxLayout(paletteRow);
+        paletteOuter->setContentsMargins(0, 0, 0, 14);
+        paletteOuter->addStretch();
+        auto *palette = new QFrame;
+        palette->setObjectName("palette");
+        palette->setFixedHeight(58);
+        auto *paletteLayout = new QHBoxLayout(palette);
+        paletteLayout->setContentsMargins(12, 5, 12, 5);
+        paletteLayout->setSpacing(7);
+        auto addPaletteTool = [this, paletteLayout](int kind, const QString &tip, std::function<void()> action) {
+            auto *button = new QToolButton;
+            button->setObjectName("paletteTool");
+            button->setIcon(glyphIcon(kind, QColor("#68717d")));
+            button->setIconSize(QSize(20,20));
+            button->setFixedSize(34,36);
+            button->setToolTip(tip);
+            paletteLayout->addWidget(button);
+            connect(button, &QToolButton::clicked, this, [action] { action(); });
+        };
+        addPaletteTool(1, "Undo", [this] { canvas->undo(); });
+        auto *separator1 = new QFrame;
+        separator1->setFrameShape(QFrame::VLine);
+        separator1->setStyleSheet("color:#e7e1d8");
+        paletteLayout->addWidget(separator1);
+        addPaletteTool(3, "Pen", [this, pen] { canvas->setEraser(false); pen->setChecked(true); });
+        addPaletteTool(4, "Eraser", [this, eraser] { canvas->setEraser(true); eraser->setChecked(true); });
+        addPaletteTool(6, "Fine line", [this] { canvas->setWidth(1.8); });
+        addPaletteTool(7, "Bold line", [this] { canvas->setWidth(4.2); });
+        auto *separator2 = new QFrame;
+        separator2->setFrameShape(QFrame::VLine);
+        separator2->setStyleSheet("color:#e7e1d8");
+        paletteLayout->addWidget(separator2);
+        const QList<QColor> swatches = {QColor("#b78d19"), QColor("#30343b"), QColor("#737982"),
+            QColor("#a9adb3"), QColor("#d5d4cf"), QColor("#e9e7e1"), QColor("#d65b4b"),
+            QColor("#e49a32"), QColor("#4b9a72"), QColor("#5489c7")};
+        for (const auto &swatch : swatches) {
+            auto *chip = new QPushButton;
+            chip->setObjectName("swatch");
+            chip->setCheckable(true);
+            chip->setChecked(swatch == canvas->currentColour());
+            chip->setStyleSheet(QString("QPushButton#swatch{background:%1}").arg(swatch.name()));
+            chip->setToolTip(swatch.name());
+            paletteLayout->addWidget(chip);
+            connect(chip, &QPushButton::clicked, this, [this, swatch, palette, chip] {
+                canvas->setColour(swatch);
+                for (auto *other : palette->findChildren<QPushButton*>("swatch"))
+                    other->setChecked(other == chip);
+            });
+        }
+        paletteOuter->addWidget(palette);
+        paletteOuter->addStretch();
+        rightLayout->addWidget(paletteRow);
+
         connect(canvas, &InfiniteCanvas::toolChanged, this, [pen, eraser](bool isEraser) {
             pen->setChecked(!isEraser);
             eraser->setChecked(isEraser);
@@ -536,7 +600,7 @@ private:
         connect(saveShortcut, &QShortcut::activated, this, [this] { save(); });
         auto *undoShortcut = new QShortcut(QKeySequence::Undo, this);
         connect(undoShortcut, &QShortcut::activated, canvas, &InfiniteCanvas::undo);
-        statusBar()->showMessage("Ready  ·  Middle-drag to pan  ·  Ctrl + wheel to zoom canvas");
+        statusBar()->hide();
     }
 
     void closeEvent(QCloseEvent *event) override {
@@ -587,6 +651,7 @@ private:
         }
         pdfPath = filePath;
         setWindowTitle("Pinpoint Canvas  ·  " + QFileInfo(filePath).fileName());
+        documentName->setText(QFileInfo(filePath).fileName());
         restore();
         if (hasPending) {
             const int targetPage = qBound(0, pending.page, qMax(0, doc->pageCount() - 1));
@@ -629,6 +694,7 @@ private:
     QPdfView *view = nullptr;
     InfiniteCanvas *canvas = nullptr;
     QSpinBox *page = nullptr;
+    QLabel *documentName = nullptr;
     QNetworkAccessManager network;
     QTimer saveTimer;
     QString pdfPath;
