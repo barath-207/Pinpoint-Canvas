@@ -89,7 +89,7 @@ static bool isPdfUrl(const QUrl &url) {
     return url.path().endsWith(".pdf", Qt::CaseInsensitive);
 }
 
-static QIcon glyphIcon(int kind, QColor color = QColor("#dce5f2")) {
+static QIcon glyphIcon(int kind, QColor color = QColor("#45454b")) {
     QPixmap pix(64, 64);
     pix.fill(Qt::transparent);
     QPainter p(&pix);
@@ -140,12 +140,12 @@ public:
         setViewportUpdateMode(QGraphicsView::FullViewportUpdate);
         setCacheMode(QGraphicsView::CacheNone);
         setFrameShape(QFrame::NoFrame);
-        setBackgroundBrush(QColor("#f5efe4"));
+        setBackgroundBrush(QColor("#f5f5f7"));
         setDragMode(QGraphicsView::NoDrag);
         setMouseTracking(true);
         setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
         setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
-        setStyleSheet("QScrollBar:vertical{background:#eee5d8;width:9px;margin:0;border:0}QScrollBar::handle:vertical{background:#c9bdab;border-radius:4px;min-height:28px}QScrollBar:horizontal{background:#eee5d8;height:9px;margin:0;border:0}QScrollBar::handle:horizontal{background:#c9bdab;border-radius:4px;min-width:28px}");
+        setStyleSheet("QScrollBar:vertical{background:transparent;width:8px;margin:0;border:0}QScrollBar::handle:vertical{background:#c7c7ce;border-radius:4px;min-height:28px}QScrollBar:horizontal{background:transparent;height:8px;margin:0;border:0}QScrollBar::handle:horizontal{background:#c7c7ce;border-radius:4px;min-width:28px}");
     }
 
     void setColour(const QColor &c) { colour = c; eraser = false; emit toolChanged(false); }
@@ -214,7 +214,7 @@ signals:
 
 protected:
     void drawBackground(QPainter *painter, const QRectF &rect) override {
-        painter->fillRect(rect, QColor("#f5efe4"));
+        painter->fillRect(rect, QColor("#f5f5f7"));
     }
 
     void mousePressEvent(QMouseEvent *event) override {
@@ -341,7 +341,7 @@ private:
         viewport()->update();
     }
 
-    QColor colour = QColor("#b38a16");
+    QColor colour = QColor("#0a65d8");
     qreal strokeWidth = 3.2;
     bool eraser = false;
     bool panning = false;
@@ -355,27 +355,29 @@ private:
 class Window final : public QMainWindow {
 public:
     Window() {
-        setWindowTitle("Pinpoint Canvas");
+        setWindowTitle("Pinpoint");
         resize(1500, 920);
         setMinimumSize(980, 620);
         setStyleSheet(R"(
-            QMainWindow,QWidget#root{background:#101827;color:#e9edf5;font-family:"Inter","Noto Sans",sans-serif}
-            QToolBar{background:#111a2b;border:0;border-bottom:1px solid #26334a;spacing:7px;padding:8px 15px}
-            QToolButton{color:#dce5f2;background:transparent;border:1px solid transparent;border-radius:10px;padding:7px}
-            QToolButton:hover{background:#202d43;border-color:#354763}
-            QToolButton:checked{background:#263c5a;border:1px solid #6582a8;color:#fff}
-            QSplitter::handle{background:#27364d;width:5px}
-            QStatusBar{background:#111a2b;color:#9eacc0;border:0;min-height:0;max-height:0}
-            QLabel#brand{color:#e9bd62;font-size:18px;font-weight:800;padding:0 18px 0 7px;letter-spacing:.4px}
-            QLabel#panelTitle{color:#93a2b8;font-size:10px;font-weight:800;letter-spacing:1.35px;padding-left:15px}
-            QLabel#documentName{color:#e1e8f2;font-size:12px;font-weight:600;padding-left:12px}
-            QSpinBox{background:#1b2940;color:#edf2fa;border:1px solid #344762;border-radius:9px;padding:7px 10px;min-width:94px;selection-background-color:#b28b36}
-            QPdfView{background:#e7e9ed;border:0}
-            QFrame#palette{background:#fffdf9;border:1px solid #e5dfd5;border-radius:16px}
-            QToolButton#paletteTool{background:transparent;border:0;border-radius:9px;padding:6px}
-            QToolButton#paletteTool:hover{background:#f0ece5}
+            QMainWindow,QWidget#root{background:#f5f5f7;color:#1d1d1f;font-family:"SF Pro Display","Inter","Noto Sans",sans-serif;font-size:13px}
+            QToolBar{background:#fbfbfd;border:0;border-bottom:1px solid #dedee3;spacing:5px;padding:7px 13px}
+            QToolButton{color:#424248;background:transparent;border:1px solid transparent;border-radius:8px;padding:6px}
+            QToolButton:hover{background:#e9e9ee;border-color:#e1e1e6}
+            QToolButton:checked{background:#e3edff;border:1px solid #b9d0ff;color:#075bd8}
+            QSplitter::handle{background:#e2e2e7;width:1px}
+            QStatusBar{background:#f5f5f7;color:#77777f;border:0;border-top:1px solid #e5e5ea;padding:3px 10px}
+            QLabel#brand{color:#1d1d1f;font-size:16px;font-weight:700;padding:0 16px 0 5px;letter-spacing:-.35px}
+            QLabel#panelTitle{color:#77777f;font-size:10px;font-weight:700;letter-spacing:.8px;padding-left:14px}
+            QLabel#documentName{color:#29292e;font-size:12px;font-weight:600;padding-left:10px}
+            QSpinBox{background:#ffffff;color:#29292e;border:1px solid #dedee3;border-radius:7px;padding:6px 9px;min-width:88px;selection-background-color:#0a65d8}
+            QSpinBox:focus{border:1px solid #78aaf4}
+            QPdfView{background:#f5f5f7;border:0}
+            QFrame#palette{background:rgba(255,255,255,245);border:1px solid #dedee3;border-radius:13px}
+            QToolButton#paletteTool{color:#45454b;background:transparent;border:0;border-radius:8px;padding:6px}
+            QToolButton#paletteTool:hover{background:#ededf1}
             QPushButton#swatch{border:2px solid #fff;border-radius:12px;min-width:24px;max-width:24px;min-height:24px;max-height:24px}
-            QPushButton#swatch:checked{border:3px solid #c49b38}
+            QPushButton#swatch:checked{border:3px solid #0a65d8}
+            QToolTip{background:#252529;color:#fff;border:0;padding:5px 8px;border-radius:5px}
         )");
         doc = new QPdfDocument(this);
         build();
@@ -437,7 +439,7 @@ private:
         auto *mainBar = new QToolBar;
         mainBar->setMovable(false);
         mainBar->setIconSize(QSize(21, 21));
-        auto *brand = new QLabel("✦  PINPOINT CANVAS");
+        auto *brand = new QLabel("Pinpoint");
         brand->setObjectName("brand");
         mainBar->addWidget(brand);
         mainBar->addSeparator();
@@ -499,7 +501,7 @@ private:
         tools->setMovable(false);
         tools->setIconSize(QSize(21, 21));
         tools->addWidget([] {
-            auto *label = new QLabel("CANVAS 1");
+            auto *label = new QLabel("ANNOTATIONS");
             label->setObjectName("panelTitle");
             return label;
         }());
@@ -542,7 +544,7 @@ private:
         auto addPaletteTool = [this, paletteLayout](int kind, const QString &tip, std::function<void()> action) {
             auto *button = new QToolButton;
             button->setObjectName("paletteTool");
-            button->setIcon(glyphIcon(kind, QColor("#68717d")));
+            button->setIcon(glyphIcon(kind, QColor("#66666d")));
             button->setIconSize(QSize(20,20));
             button->setFixedSize(34,36);
             button->setToolTip(tip);
@@ -562,7 +564,7 @@ private:
         separator2->setFrameShape(QFrame::VLine);
         separator2->setStyleSheet("color:#e7e1d8");
         paletteLayout->addWidget(separator2);
-        const QList<QColor> swatches = {QColor("#b78d19"), QColor("#30343b"), QColor("#737982"),
+        const QList<QColor> swatches = {QColor("#0a65d8"), QColor("#30343b"), QColor("#737982"),
             QColor("#a9adb3"), QColor("#d5d4cf"), QColor("#e9e7e1"), QColor("#d65b4b"),
             QColor("#e49a32"), QColor("#4b9a72"), QColor("#5489c7")};
         for (const auto &swatch : swatches) {
@@ -655,7 +657,7 @@ private:
             return;
         }
         pdfPath = filePath;
-        setWindowTitle("Pinpoint Canvas  ·  " + QFileInfo(filePath).fileName());
+        setWindowTitle("Pinpoint  ·  " + QFileInfo(filePath).fileName());
         documentName->setText(QFileInfo(filePath).fileName());
         restore();
         if (hasPending) {
