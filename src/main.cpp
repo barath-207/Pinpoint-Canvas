@@ -17,6 +17,7 @@
 #include <QStandardPaths>
 #include <QDir>
 #include <QFile>
+#include <QSaveFile>
 #include <QColorDialog>
 #include <QSpinBox>
 #include <QStatusBar>
@@ -540,10 +541,13 @@ private:
         object["strokes"] = canvas->data();
         object["page"] = view->pageNavigator()->currentPage();
         object["zoom"] = view->zoomFactor();
-        QFile file(workspacePath());
+        QSaveFile file(workspacePath());
         if (file.open(QIODevice::WriteOnly)) {
             file.write(QJsonDocument(object).toJson(QJsonDocument::Compact));
-            statusBar()->showMessage("Workspace saved", 1800);
+            if (file.commit())
+                statusBar()->showMessage("Workspace saved", 1800);
+            else
+                statusBar()->showMessage("Could not save workspace: " + file.errorString(), 3500);
         }
     }
 
@@ -590,14 +594,14 @@ private:
             QDir().mkpath(directory);
             auto filename = QFileInfo(url.path()).fileName();
             if (filename.isEmpty()) filename = "linked.pdf";
-            const auto localPath = directory + "/" + filename;
-            QFile file(localPath);
-            if (file.open(QIODevice::WriteOnly)) {
-                file.write(bytes);
-                file.close();
+            const auto key = QCryptographicHash::hash(url.toString(QUrl::FullyEncoded).toUtf8(),
+                QCryptographicHash::Sha256).toHex().left(12);
+            const auto localPath = directory + "/" + key + "-" + filename;
+            QSaveFile file(localPath);
+            if (file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size() && file.commit()) {
                 openPdf(localPath);
             } else {
-                statusBar()->showMessage("Could not save downloaded PDF");
+                statusBar()->showMessage("Could not cache downloaded PDF: " + file.errorString());
             }
             reply->deleteLater();
         });
