@@ -9,6 +9,7 @@
 #include <QSplitter>
 #include <QToolBar>
 #include <QToolButton>
+#include <QPushButton>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QNetworkAccessManager>
