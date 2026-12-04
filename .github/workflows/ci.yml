@@ -26,10 +26,10 @@ jobs:
           rsvg-convert -w 512 -h 512 resources/pinpoint-canvas.svg > src-tauri/icons/icon.png
       - run: npm install
       - run: npm run build
-      - run: npm run tauri build -- --bundles appimage,deb,rpm
+      - run: npm run tauri build -- --bundles rpm
       - uses: actions/upload-artifact@v4
         with:
-          name: Pinpoint-Canvas-Linux-Packages
-          path: src-tauri/target/release/bundle/**/*
+          name: Pinpoint-Canvas-RPM
+          path: src-tauri/target/release/bundle/rpm/*.rpm
           if-no-files-found: error
           retention-days: 14
