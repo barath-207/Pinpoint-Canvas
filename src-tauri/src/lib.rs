@@ -7,7 +7,7 @@ async fn cache_remote_pdf(app: tauri::AppHandle, url: String) -> Result<String, 
     let parsed = reqwest::Url::parse(&url).map_err(|e| format!("Invalid URL: {e}"))?;
     if !matches!(parsed.scheme(), "http" | "https") { return Err("Only HTTP and HTTPS PDF links are supported.".into()); }
     let response = reqwest::Client::new().get(parsed.clone()).header(reqwest::header::USER_AGENT, "PinpointCanvas/0.2").send().await.map_err(|e| format!("Could not download PDF: {e}"))?.error_for_status().map_err(|e| format!("PDF server returned an error: {e}"))?;
-    let content_type = response.headers().get(reqwest::header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or("");
+    let content_type = response.headers().get(reqwest::header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
     let bytes = response.bytes().await.map_err(|e| format!("Download failed: {e}"))?;
     if bytes.len() < 5 || !bytes.starts_with(b"%PDF-") { return Err(format!("The URL did not return a valid PDF (content type: {}).", content_type)); }
     if bytes.len() > 300 * 1024 * 1024 { return Err("PDF exceeds the 300 MB safety limit.".into()); }
