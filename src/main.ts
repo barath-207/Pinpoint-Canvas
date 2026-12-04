@@ -12,7 +12,7 @@ type Stroke = { tool:string; color:string; points:{x:number;y:number}[] };
 const $ = <T extends HTMLElement>(id:string) => document.getElementById(id) as T;
 const storeKey = "pinpoint-library-v2";
 let library:RecentDoc[] = JSON.parse(localStorage.getItem(storeKey) || "[]");
-let pdf:any = null, active:RecentDoc|null = null, renderTask:any = null, pageScale = 1, pageRotation = 0;
+let pdf:any = null, active:RecentDoc|null = null, renderTask:any = null, pageScale = 1, pageRotation = 0, pendingScroll:{left:number;top:number}|null = null;
 let strokes:Stroke[] = [], redo:Stroke[] = [], current:Stroke|null = null, tool = "pen", colour = "#e5a934";
 let searchMatches:{page:number;index:number}[] = [], searchIndex = -1;
 const home = $("home-view"), reader = $("reader-view"), canvas = $("draw-canvas") as HTMLCanvasElement, ctx = canvas.getContext("2d")!;
@@ -20,7 +20,7 @@ const pdfCanvas = $("pdf-canvas") as HTMLCanvasElement, pdfCtx = pdfCanvas.getCo
 const pdfStage = $("pdf-stage"), paper = $("paper"), canvasScroll = $("canvas-scroll");
 function persist(){localStorage.setItem(storeKey,JSON.stringify(library));}
 function toast(message:string){const el=$("toast");el.textContent=message;el.classList.remove("hidden");window.setTimeout(()=>el.classList.add("hidden"),3200);}
-function parseDestination(raw:string){const u=new URL(raw);const hash=u.hash.replace(/^#/,"");const p=new URLSearchParams(hash);const page=Math.max(1,Number(p.get("page")||1));const z=(p.get("zoom")||"").split(",");return {page,zoom:z[0]&&Number(z[0])>0?Math.min(3,Math.max(.4,Number(z[0])/100)):1};}
+function parseDestination(raw:string){const u=new URL(raw);const hash=u.hash.replace(/^#/,"");const p=new URLSearchParams(hash);const page=Math.max(1,Number(p.get("page")||1));const z=(p.get("zoom")||"").split(",");return {page,zoom:z[0]&&Number(z[0])>0?Math.min(3,Math.max(.4,Number(z[0])/100)):1,left:Number(z[1]||0),top:Number(z[2]||0)};}
 function showHome(){reader.classList.add("hidden");home.classList.remove("hidden");$("top-context").textContent="Your study library";renderLibrary();}
 function renderLibrary(){
  const grid=$("recent-grid");grid.innerHTML="";$("library-count").textContent=library.length+" document"+(library.length===1?"":"s");
@@ -35,12 +35,12 @@ async function openLocal(){
  catch(e){toast("Could not open file: "+String(e));}
 }
 async function openUrl(raw:string){
- try{const url=new URL(raw);if(!["http:","https:"].includes(url.protocol))throw new Error("Use an HTTP or HTTPS PDF link.");const dest=parseDestination(raw);const path=await invoke<string>("cache_remote_pdf",{url:raw.split("#")[0]});const bytes=await readFile(path);const name=decodeURIComponent(url.pathname.split("/").pop()||"Online PDF.pdf");const id="url:"+url.origin+url.pathname;const doc:RecentDoc={id,name,source:"url",path,url:raw,page:dest.page,zoom:dest.zoom,opened:Date.now()};await loadDocument(doc,bytes,dest.page,dest.zoom);}
+ try{const url=new URL(raw);if(!["http:","https:"].includes(url.protocol))throw new Error("Use an HTTP or HTTPS PDF link.");const dest=parseDestination(raw);const path=await invoke<string>("cache_remote_pdf",{url:raw.split("#")[0]});const bytes=await readFile(path);const name=decodeURIComponent(url.pathname.split("/").pop()||"Online PDF.pdf");const id="url:"+url.origin+url.pathname;const doc:RecentDoc={id,name,source:"url",path,url:raw,page:dest.page,zoom:dest.zoom,opened:Date.now()};await loadDocument(doc,bytes,dest.page,dest.zoom,dest.left,dest.top);}
  catch(e){toast("Could not open PDF: "+String(e));}
 }
-async function reopen(doc:RecentDoc){try{const bytes=await readFile(doc.path);const dest=doc.url?parseDestination(doc.url):{page:doc.page,zoom:doc.zoom};await loadDocument({...doc,opened:Date.now()},bytes,doc.page,dest.zoom);}catch(e){toast("This file is no longer available. Please locate it again.");}}
-async function loadDocument(doc:RecentDoc,bytes:Uint8Array,page=doc.page,zoom=doc.zoom){
- try{$("pdf-loading").classList.remove("hidden");home.classList.add("hidden");reader.classList.remove("hidden");active=doc;pdf=await pdfjs.getDocument({data:bytes}).promise;pageScale=zoom;strokes=[];redo=[];$("document-name").textContent=doc.name;$("document-origin").textContent=doc.source==="url"?"Downloaded from web":"Local document";$("page-total").textContent=String(pdf.numPages);$("page-input").setAttribute("max",String(pdf.numPages));$("page-input").value=String(Math.min(pdf.numPages,Math.max(1,page)));$("zoom-value").textContent=Math.round(pageScale*100)+"%";$("top-context").textContent=doc.name;renderThumbnails();await renderPage(Number($("page-input").value));upsert({...doc,page:Number($("page-input").value),zoom:pageScale,opened:Date.now()});}
+async function reopen(doc:RecentDoc){try{const bytes=await readFile(doc.path);const dest=doc.url?parseDestination(doc.url):{page:doc.page,zoom:doc.zoom};await loadDocument({...doc,opened:Date.now()},bytes,doc.page,dest.zoom,dest.left||0,dest.top||0);}catch(e){toast("This file is no longer available. Please locate it again.");}}
+async function loadDocument(doc:RecentDoc,bytes:Uint8Array,page=doc.page,zoom=doc.zoom,left=0,top=0){
+ try{$("pdf-loading").classList.remove("hidden");home.classList.add("hidden");reader.classList.remove("hidden");active=doc;pdf=await pdfjs.getDocument({data:bytes}).promise;pageScale=zoom;pendingScroll={left,top};strokes=[];redo=[];$("document-name").textContent=doc.name;$("document-origin").textContent=doc.source==="url"?"Downloaded from web":"Local document";$("page-total").textContent=String(pdf.numPages);$("page-input").setAttribute("max",String(pdf.numPages));$("page-input").value=String(Math.min(pdf.numPages,Math.max(1,page)));$("zoom-value").textContent=Math.round(pageScale*100)+"%";$("top-context").textContent=doc.name;renderThumbnails();await renderPage(Number($("page-input").value));upsert({...doc,page:Number($("page-input").value),zoom:pageScale,opened:Date.now()});}
  catch(e){toast("PDF could not be rendered: "+String(e));showHome();}
  finally{$("pdf-loading").classList.add("hidden");}
 }
@@ -51,7 +51,7 @@ async function renderPage(n:number){
  const wrap=$("pdf-page-wrap");wrap.style.width=viewport.width+"px";wrap.style.height=viewport.height+"px";
  if(renderTask){try{renderTask.cancel();}catch{}}
  renderTask=page.render({canvasContext:pdfCtx,viewport,transform:devicePixelRatio!==1?[devicePixelRatio,0,0,devicePixelRatio,0,0]:null});
- try{await renderTask.promise;}catch(e:any){if(e?.name!=="RenderingCancelledException")throw e;}
+ try{await renderTask.promise;}catch(e:any){if(e?.name!=="RenderingCancelledException")throw e;} if(pendingScroll){pdfStage.scrollLeft=Math.max(0,pendingScroll.left*pageScale);pdfStage.scrollTop=Math.max(0,pendingScroll.top*pageScale);pendingScroll=null;}
  $("zoom-value").textContent=Math.round(pageScale*100)+"%";await loadStrokes();drawOverlay();updateDoc();
  document.querySelectorAll(".thumb-item").forEach(el=>el.classList.toggle("active",Number((el as HTMLElement).dataset.page)===n));
 }
