@@ -9,7 +9,7 @@ pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
 type RecentDoc = { id:string; name:string; source:string; path:string; url?:string; page:number; zoom:number; opened:number };
 type Stroke = { tool:string; color:string; points:{x:number;y:number}[] };
-const $ = <T extends HTMLElement>(id:string) => document.getElementById(id) as T;
+const $ = <T extends HTMLElement = HTMLInputElement>(id:string) => document.getElementById(id) as T;
 const storeKey = "pinpoint-library-v2";
 let library:RecentDoc[] = JSON.parse(localStorage.getItem(storeKey) || "[]");
 let pdf:any = null, active:RecentDoc|null = null, renderTask:any = null, pageScale = 1, pageRotation = 0, pendingScroll:{left:number;top:number}|null = null;
@@ -38,7 +38,7 @@ async function openUrl(raw:string){
  try{const url=new URL(raw);if(!["http:","https:"].includes(url.protocol))throw new Error("Use an HTTP or HTTPS PDF link.");const dest=parseDestination(raw);const path=await invoke<string>("cache_remote_pdf",{url:raw.split("#")[0]});const bytes=await readFile(path);const name=decodeURIComponent(url.pathname.split("/").pop()||"Online PDF.pdf");const id="url:"+url.origin+url.pathname;const doc:RecentDoc={id,name,source:"url",path,url:raw,page:dest.page,zoom:dest.zoom,opened:Date.now()};await loadDocument(doc,bytes,dest.page,dest.zoom,dest.left,dest.top);}
  catch(e){toast("Could not open PDF: "+String(e));}
 }
-async function reopen(doc:RecentDoc){try{const bytes=await readFile(doc.path);const dest=doc.url?parseDestination(doc.url):{page:doc.page,zoom:doc.zoom};await loadDocument({...doc,opened:Date.now()},bytes,doc.page,dest.zoom,dest.left||0,dest.top||0);}catch(e){toast("This file is no longer available. Please locate it again.");}}
+async function reopen(doc:RecentDoc){try{const bytes=await readFile(doc.path);const dest=doc.url?parseDestination(doc.url):{page:doc.page,zoom:doc.zoom,left:0,top:0};await loadDocument({...doc,opened:Date.now()},bytes,doc.page,dest.zoom,dest.left||0,dest.top||0);}catch(e){toast("This file is no longer available. Please locate it again.");}}
 async function loadDocument(doc:RecentDoc,bytes:Uint8Array,page=doc.page,zoom=doc.zoom,left=0,top=0){
  try{$("pdf-loading").classList.remove("hidden");home.classList.add("hidden");reader.classList.remove("hidden");active=doc;pdf=await pdfjs.getDocument({data:bytes}).promise;pageScale=zoom;pendingScroll={left,top};strokes=[];redo=[];$("document-name").textContent=doc.name;$("document-origin").textContent=doc.source==="url"?"Downloaded from web":"Local document";$("page-total").textContent=String(pdf.numPages);$("page-input").setAttribute("max",String(pdf.numPages));$("page-input").value=String(Math.min(pdf.numPages,Math.max(1,page)));$("zoom-value").textContent=Math.round(pageScale*100)+"%";$("top-context").textContent=doc.name;renderThumbnails();await renderPage(Number($("page-input").value));upsert({...doc,page:Number($("page-input").value),zoom:pageScale,opened:Date.now()});}
  catch(e){toast("PDF could not be rendered: "+String(e));showHome();}
