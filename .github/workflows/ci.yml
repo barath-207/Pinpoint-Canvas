@@ -16,7 +16,14 @@ jobs:
           node-version: 22
       - uses: dtolnay/rust-toolchain@stable
       - name: Install Linux dependencies
-        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev librsvg2-dev libayatana-appindicator3-dev patchelf
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev librsvg2-dev libayatana-appindicator3-dev patchelf librsvg2-bin
+      - name: Generate application icons
+        run: |
+          mkdir -p src-tauri/icons
+          rsvg-convert -w 32 -h 32 resources/pinpoint-canvas.svg > src-tauri/icons/32x32.png
+          rsvg-convert -w 128 -h 128 resources/pinpoint-canvas.svg > src-tauri/icons/128x128.png
+          rsvg-convert -w 256 -h 256 resources/pinpoint-canvas.svg > src-tauri/icons/128x128@2x.png
+          rsvg-convert -w 512 -h 512 resources/pinpoint-canvas.svg > src-tauri/icons/icon.png
       - run: npm install
       - run: npm run build
       - run: npm run tauri build -- --bundles appimage,deb,rpm
