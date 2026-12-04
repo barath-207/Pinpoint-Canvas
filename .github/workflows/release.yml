@@ -25,14 +25,12 @@ jobs:
           rsvg-convert -w 256 -h 256 resources/pinpoint-canvas.svg > src-tauri/icons/128x128@2x.png
           rsvg-convert -w 512 -h 512 resources/pinpoint-canvas.svg > src-tauri/icons/icon.png
       - run: npm install
-      - name: Build AppImage, DEB and RPM
-        run: npm run tauri build -- --bundles appimage,deb,rpm
+      - name: Build RPM only
+        run: npm run tauri build -- --bundles rpm
       - name: Capture the real application window on the GitHub runner
         run: |
           mkdir -p screenshots
-          APPIMAGE="$(find src-tauri/target/release/bundle/appimage -name '*.AppImage' -print -quit)"
-          test -n "$APPIMAGE"
-          APPIMAGE_EXTRACT_AND_RUN=1 xvfb-run -a sh -c '"$1" & APP_PID=$!; sleep 10; import -window root screenshots/pinpoint-home.png; kill "$APP_PID" || true' sh "$APPIMAGE"
+          xvfb-run -a sh -c 'src-tauri/target/release/pinpoint-canvas & APP_PID=$!; sleep 10; import -window root screenshots/pinpoint-home.png; kill "$APP_PID" || true'
           test -s screenshots/pinpoint-home.png
       - uses: actions/upload-artifact@v4
         with:
@@ -42,8 +40,8 @@ jobs:
           retention-days: 30
       - uses: actions/upload-artifact@v4
         with:
-          name: Pinpoint-Canvas-Linux-Packages
-          path: src-tauri/target/release/bundle/**/*
+          name: Pinpoint-Canvas-RPM
+          path: src-tauri/target/release/bundle/rpm/*.rpm
           if-no-files-found: error
           retention-days: 30
       - name: Publish tagged release
@@ -52,7 +50,5 @@ jobs:
         with:
           generate_release_notes: true
           files: |
-            src-tauri/target/release/bundle/appimage/*.AppImage
-            src-tauri/target/release/bundle/deb/*.deb
             src-tauri/target/release/bundle/rpm/*.rpm
           prerelease: true
